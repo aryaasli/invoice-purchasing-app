@@ -43,15 +43,19 @@ const Sidebar = ({ isOpen, onClose, activeMenu, onMenuChange }) => {
       // navigate('/reports'); // TODO: Halaman belum dibuat
       console.log('Reports page - coming soon');
     }
+    
+    // Auto-close sidebar on mobile after navigation
+    if (window.innerWidth < 1024) {
+      onClose();
+    }
   };
 
   return (
     <>
-      {/* Sidebar */}
+      {/* Sidebar - Responsive dengan proper hiding */}
       <aside
-        className={`fixed left-0 top-0 h-full bg-white border-r border-slate-200 transition-all duration-300 z-30 ${
-          isOpen ? 'w-64' : 'w-0 -translate-x-full'
-        } lg:translate-x-0 lg:w-64`}
+        className={`fixed left-0 top-0 h-full bg-white border-r border-slate-200 transition-transform duration-300 ease-in-out z-30 w-64
+          ${isOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full lg:translate-x-0'}`}
       >
         <div className="flex flex-col h-full">
           {/* Logo */}
