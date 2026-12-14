@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import DashboardLayout from '../components/layout/DashboardLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { uploadInvoice } from '../services/invoiceService';
+import { processImagesForUpload } from '../services/imageService';
 import { 
   Camera, 
   Upload, 
@@ -37,6 +38,7 @@ const UploadInvoicePage = () => {
     message: '',
   });
   const [loading, setLoading] = useState(false);
+  const [compressing, setCompressing] = useState(false);
 
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -161,10 +163,35 @@ const UploadInvoicePage = () => {
     }
 
     setLoading(true);
+    setCompressing(true);
 
     try {
-      // Upload to Supabase
-      const result = await uploadInvoice(formData, photos, user.id);
+      // 1. Compress images
+      setNotification({
+        show: true,
+        type: 'info',
+        message: `Compressing ${photos.length} photos...`,
+      });
+
+      const compressedFiles = await processImagesForUpload(
+        photos.map(p => p.file)
+      );
+
+      // Update photos with compressed files
+      const compressedPhotos = photos.map((photo, i) => ({
+        ...photo,
+        file: compressedFiles[i],
+      }));
+
+      setCompressing(false);
+      setNotification({
+        show: true,
+        type: 'info',
+        message: 'Uploading invoice...',
+      });
+
+      // 2. Upload to Supabase
+      const result = await uploadInvoice(formData, compressedPhotos, user.id);
 
       if (result.success) {
         setNotification({
@@ -198,15 +225,16 @@ const UploadInvoicePage = () => {
       });
     } finally {
       setLoading(false);
+      setCompressing(false);
     }
   };
 
   return (
     <DashboardLayout>
-      <div className="p-6 space-y-6">
+      <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
         {/* Page Header */}
         <div>
-          <h2 className="text-2xl font-medium text-slate-900">Upload Invoice</h2>
+          <h2 className="text-xl sm:text-2xl font-medium text-slate-900">Upload Invoice</h2>
           <p className="text-sm text-slate-500 mt-1">
             Capture or upload invoice photos and add details
           </p>
@@ -218,17 +246,25 @@ const UploadInvoicePage = () => {
             className={`flex items-start gap-3 p-4 rounded-lg border ${
               notification.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200'
+                : notification.type === 'info'
+                ? 'bg-blue-50 border-blue-200'
                 : 'bg-rose-50 border-rose-200'
             }`}
           >
             {notification.type === 'success' ? (
               <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" strokeWidth={1.5} />
+            ) : notification.type === 'info' ? (
+              <Loader2 className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5 animate-spin" strokeWidth={1.5} />
             ) : (
               <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" strokeWidth={1.5} />
             )}
             <p
               className={`text-sm font-medium ${
-                notification.type === 'success' ? 'text-emerald-900' : 'text-rose-900'
+                notification.type === 'success' 
+                  ? 'text-emerald-900' 
+                  : notification.type === 'info'
+                  ? 'text-blue-900'
+                  : 'text-rose-900'
               }`}
             >
               {notification.message}
@@ -236,11 +272,11 @@ const UploadInvoicePage = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
           {/* Left Column - Photo Capture */}
           <div className="space-y-4">
             {/* Capture Options */}
-            <div className="bg-white rounded-lg border border-slate-200 p-6">
+            <div className="bg-white rounded-lg border border-slate-200 p-4 sm:p-6">
               <h3 className="text-base font-medium text-slate-900 mb-4">
                 Capture Invoice Photo
               </h3>
@@ -252,7 +288,8 @@ const UploadInvoicePage = () => {
                   className="flex items-center justify-center gap-2 px-4 py-3 bg-slate-900 text-white text-sm font-medium rounded-md hover:bg-slate-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Camera className="w-4 h-4" strokeWidth={1.5} />
-                  Open Camera
+                  <span className="hidden sm:inline">Open Camera</span>
+                  <span className="sm:hidden">Camera</span>
                 </button>
 
                 <button
@@ -260,7 +297,8 @@ const UploadInvoicePage = () => {
                   className="flex items-center justify-center gap-2 px-4 py-3 bg-white text-slate-700 text-sm font-medium border border-slate-200 rounded-md hover:bg-slate-50 transition-colors"
                 >
                   <Upload className="w-4 h-4" strokeWidth={1.5} />
-                  Choose File
+                  <span className="hidden sm:inline">Choose File</span>
+                  <span className="sm:hidden">Upload</span>
                 </button>
 
                 <input
@@ -333,7 +371,7 @@ const UploadInvoicePage = () => {
                 <h4 className="text-sm font-medium text-slate-900 mb-3">
                   Captured Photos ({photos.length})
                 </h4>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-3 gap-2">
                   {photos.map((photo) => (
                     <div
                       key={photo.id}
@@ -365,7 +403,7 @@ const UploadInvoicePage = () => {
           </div>
 
           {/* Right Column - Invoice Details */}
-          <div className="bg-white rounded-lg border border-slate-200 p-6">
+          <div className="bg-white rounded-lg border border-slate-200 p-4 sm:p-6">
             <h3 className="text-base font-medium text-slate-900 mb-4">
               Invoice Details
             </h3>

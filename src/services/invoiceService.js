@@ -246,7 +246,7 @@ export const getInvoiceById = async (invoiceId, userId) => {
 };
 
 /**
- * Get public URL for a photo
+ * Get public URL for a photo (for public buckets)
  * @param {string} photoPath - Photo path in storage
  * @returns {string} Public URL
  */
@@ -256,6 +256,49 @@ export const getPhotoUrl = (photoPath) => {
     .getPublicUrl(photoPath);
 
   return data.publicUrl;
+};
+
+/**
+ * Get signed URL for a photo (for private buckets - more secure)
+ * @param {string} photoPath - Photo path in storage
+ * @param {number} expiresIn - Expiry time in seconds (default 3600 = 1 hour)
+ * @returns {Promise<string>} Signed URL
+ */
+export const getPhotoSignedUrl = async (photoPath, expiresIn = 3600) => {
+  try {
+    const { data, error } = await supabase.storage
+      .from('invoice-photos')
+      .createSignedUrl(photoPath, expiresIn);
+
+    if (error) {
+      console.error('Get signed URL error:', error);
+      throw error;
+    }
+
+    return data.signedUrl;
+  } catch (error) {
+    console.error('Failed to get signed URL:', error);
+    // Fallback to public URL
+    return getPhotoUrl(photoPath);
+  }
+};
+
+/**
+ * Get multiple signed URLs at once
+ * @param {Array} photoPaths - Array of photo paths
+ * @param {number} expiresIn - Expiry time in seconds
+ * @returns {Promise<Array>} Array of signed URLs
+ */
+export const getMultiplePhotoUrls = async (photoPaths, expiresIn = 3600) => {
+  try {
+    const urlPromises = photoPaths.map(path => getPhotoSignedUrl(path, expiresIn));
+    const urls = await Promise.all(urlPromises);
+    return urls;
+  } catch (error) {
+    console.error('Failed to get multiple URLs:', error);
+    // Fallback to public URLs
+    return photoPaths.map(path => getPhotoUrl(path));
+  }
 };
 
 /**
@@ -307,6 +350,50 @@ export const deleteInvoice = async (invoiceId, userId) => {
 };
 
 /**
+ * Update invoice details
+ * @param {string} invoiceId - Invoice ID
+ * @param {Object} updateData - Data to update
+ * @param {string} userId - User ID
+ * @returns {Promise<Object>} Result
+ */
+export const updateInvoice = async (invoiceId, updateData, userId) => {
+  try {
+    const updatePayload = {
+      invoice_number: updateData.invoiceNumber,
+      vendor_name: updateData.vendorName,
+      invoice_date: updateData.invoiceDate,
+      total_amount: updateData.totalAmount ? parseFloat(updateData.totalAmount.replace(/,/g, '')) : null,
+      notes: updateData.notes || null,
+    };
+
+    const { data, error } = await supabase
+      .from('invoices')
+      .update(updatePayload)
+      .eq('id', invoiceId)
+      .eq('user_id', userId)
+      .select()
+      .single();
+
+    if (error) {
+      throw error;
+    }
+
+    return {
+      success: true,
+      data,
+      message: 'Invoice updated successfully',
+    };
+  } catch (error) {
+    console.error('Update invoice error:', error);
+    return {
+      success: false,
+      error: error.message,
+      message: 'Failed to update invoice',
+    };
+  }
+};
+
+/**
  * Update invoice status
  * @param {string} invoiceId - Invoice ID
  * @param {string} status - New status (pending, approved, rejected, review)
@@ -338,6 +425,133 @@ export const updateInvoiceStatus = async (invoiceId, status, userId) => {
       success: false,
       error: error.message,
       message: 'Failed to update invoice status',
+    };
+  }
+};
+
+/**
+ * Add new photo to existing invoice
+ * @param {string} invoiceId - Invoice ID
+ * @param {File} photoFile - Photo file to upload
+ * @param {string} userId - User ID
+ * @returns {Promise<Object>} Result
+ */
+export const addInvoicePhoto = async (invoiceId, photoFile, userId) => {
+  try {
+    // 1. Get current invoice to get photo count
+    const invoice = await getInvoiceById(invoiceId, userId);
+    const currentPhotoCount = invoice.invoice_photos.length;
+
+    // 2. Upload photo to storage
+    const timestamp = Date.now();
+    const fileName = `${timestamp}-${currentPhotoCount}.jpg`;
+    const filePath = `${userId}/${fileName}`;
+
+    const { data: uploadData, error: uploadError } = await supabase.storage
+      .from('invoice-photos')
+      .upload(filePath, photoFile, {
+        cacheControl: '3600',
+        upsert: false,
+      });
+
+    if (uploadError) {
+      throw uploadError;
+    }
+
+    // 3. Create photo record
+    const { error: insertError } = await supabase
+      .from('invoice_photos')
+      .insert({
+        invoice_id: invoiceId,
+        photo_path: uploadData.path,
+        photo_order: currentPhotoCount + 1,
+        file_size: photoFile.size,
+      });
+
+    if (insertError) {
+      // Rollback: delete uploaded photo
+      await supabase.storage
+        .from('invoice-photos')
+        .remove([uploadData.path]);
+      throw insertError;
+    }
+
+    // 4. Update invoice photo count
+    await supabase
+      .from('invoices')
+      .update({ photo_count: currentPhotoCount + 1 })
+      .eq('id', invoiceId);
+
+    return {
+      success: true,
+      message: 'Photo added successfully',
+    };
+  } catch (error) {
+    console.error('Add photo error:', error);
+    return {
+      success: false,
+      error: error.message,
+      message: 'Failed to add photo',
+    };
+  }
+};
+
+/**
+ * Delete photo from invoice
+ * @param {string} photoId - Photo ID
+ * @param {string} invoiceId - Invoice ID
+ * @param {string} userId - User ID
+ * @returns {Promise<Object>} Result
+ */
+export const deleteInvoicePhoto = async (photoId, invoiceId, userId) => {
+  try {
+    // 1. Get photo data
+    const { data: photo, error: fetchError } = await supabase
+      .from('invoice_photos')
+      .select('photo_path')
+      .eq('id', photoId)
+      .single();
+
+    if (fetchError) {
+      throw fetchError;
+    }
+
+    // 2. Delete from storage
+    const { error: storageError } = await supabase.storage
+      .from('invoice-photos')
+      .remove([photo.photo_path]);
+
+    if (storageError) {
+      console.error('Storage delete error:', storageError);
+    }
+
+    // 3. Delete record
+    const { error: deleteError } = await supabase
+      .from('invoice_photos')
+      .delete()
+      .eq('id', photoId);
+
+    if (deleteError) {
+      throw deleteError;
+    }
+
+    // 4. Update invoice photo count
+    const invoice = await getInvoiceById(invoiceId, userId);
+    await supabase
+      .from('invoices')
+      .update({ photo_count: invoice.invoice_photos.length })
+      .eq('id', invoiceId);
+
+    return {
+      success: true,
+      message: 'Photo deleted successfully',
+    };
+  } catch (error) {
+    console.error('Delete photo error:', error);
+    return {
+      success: false,
+      error: error.message,
+      message: 'Failed to delete photo',
     };
   }
 };
@@ -386,7 +600,12 @@ export default {
   getInvoices,
   getInvoiceById,
   getPhotoUrl,
+  getPhotoSignedUrl,
+  getMultiplePhotoUrls,
   deleteInvoice,
+  updateInvoice,
   updateInvoiceStatus,
+  addInvoicePhoto,
+  deleteInvoicePhoto,
   getInvoiceStats,
 };

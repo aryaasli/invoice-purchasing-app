@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { getInvoiceStats } from '../services/invoiceService';
+import { getInvoiceStats, getInvoices } from '../services/invoiceService';
+import { supabase } from '../lib/supabase';
 import DashboardLayout from './layout/DashboardLayout';
 import KPICard from './dashboard/KPICard';
 import InvoiceTable from './dashboard/InvoiceTable';
@@ -9,59 +11,119 @@ import {
   Clock, 
   CheckCircle,
   Archive,
+  Loader2,
 } from 'lucide-react';
 
 const AdminDashboard = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [stats, setStats] = useState(null);
+  const [recentInvoices, setRecentInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Fetch stats on mount
+  // Fetch stats and recent invoices on mount
   useEffect(() => {
-    fetchStats();
+    if (user) {
+      fetchDashboardData();
+    }
   }, [user]);
 
-  const fetchStats = async () => {
-    if (!user) return;
-
+  const fetchDashboardData = async () => {
     try {
-      const data = await getInvoiceStats(user.id);
-      setStats(data);
+      setLoading(true);
+      
+      // Fetch stats
+      const statsData = await getInvoiceStats(user.id);
+      setStats(statsData);
+
+      // Fetch recent 5 invoices
+      const invoicesData = await getInvoices(user.id, {
+        limit: 5,
+        orderBy: 'created_at',
+        orderDirection: 'desc',
+      });
+
+      // Transform data
+      const transformedInvoices = invoicesData.map((invoice) => ({
+        id: invoice.invoice_number,
+        vendor: invoice.vendor_name,
+        date: new Date(invoice.invoice_date).toLocaleDateString('id-ID'),
+        amount: invoice.total_amount
+          ? `Rp ${parseFloat(invoice.total_amount).toLocaleString('id-ID')}`
+          : 'N/A',
+        status: invoice.status,
+        uploadDate: getRelativeTime(invoice.created_at),
+        photoCount: invoice.photo_count || 0,
+        firstPhotoUrl: invoice.invoice_photos?.[0]?.photo_path 
+          ? getPhotoUrl(invoice.invoice_photos[0].photo_path)
+          : null,
+        rawData: invoice,
+      }));
+
+      setRecentInvoices(transformedInvoices);
     } catch (error) {
-      console.error('Fetch stats error:', error);
+      console.error('Fetch dashboard data error:', error);
     } finally {
       setLoading(false);
     }
   };
 
-  // Data KPI (akan diupdate dari stats)
+  // Get photo URL
+  const getPhotoUrl = (photoPath) => {
+    const { data } = supabase.storage
+      .from('invoice-photos')
+      .getPublicUrl(photoPath);
+    return data.publicUrl;
+  };
+
+  // Get relative time
+  const getRelativeTime = (dateString) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffMs = now - date;
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffMins < 60) {
+      return `${diffMins} minute${diffMins !== 1 ? 's' : ''} ago`;
+    } else if (diffHours < 24) {
+      return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
+    } else if (diffDays < 7) {
+      return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
+    } else {
+      return date.toLocaleDateString('id-ID');
+    }
+  };
+
+  // Data KPI (from real stats)
   const kpiData = stats
     ? [
         {
           label: 'Total Invoices',
           value: stats.total.toLocaleString('id-ID'),
-          change: '+0%',
-          trend: 'up',
+          change: stats.todayCount > 0 ? `+${stats.todayCount} today` : 'No new today',
+          trend: stats.todayCount > 0 ? 'up' : 'neutral',
           icon: FileText,
         },
         {
           label: 'Pending Review',
           value: stats.pending.toLocaleString('id-ID'),
-          change: stats.pending > 0 ? '+' + stats.pending : '0',
+          change: stats.pending > 0 ? 'Needs attention' : 'All clear',
           trend: stats.pending > 0 ? 'up' : 'down',
           icon: Clock,
         },
         {
-          label: 'Processed Today',
-          value: stats.todayCount.toLocaleString('id-ID'),
-          change: '+' + stats.todayCount,
+          label: 'Approved',
+          value: stats.approved.toLocaleString('id-ID'),
+          change: `${stats.approved} processed`,
           trend: 'up',
           icon: CheckCircle,
         },
         {
           label: 'Total Amount',
           value: `Rp ${(stats.totalAmount / 1000000).toFixed(1)}M`,
-          change: '+0%',
+          change: `From ${stats.total} invoices`,
           trend: 'up',
           icon: Archive,
         },
@@ -70,111 +132,95 @@ const AdminDashboard = () => {
         {
           label: 'Total Invoices',
           value: '0',
-          change: '+0%',
-          trend: 'up',
+          change: 'No data yet',
+          trend: 'neutral',
           icon: FileText,
         },
         {
           label: 'Pending Review',
           value: '0',
-          change: '0',
+          change: 'All clear',
           trend: 'down',
           icon: Clock,
         },
         {
-          label: 'Processed Today',
+          label: 'Approved',
           value: '0',
-          change: '+0',
-          trend: 'up',
+          change: '0 processed',
+          trend: 'neutral',
           icon: CheckCircle,
         },
         {
           label: 'Total Amount',
           value: 'Rp 0',
-          change: '+0%',
-          trend: 'up',
+          change: 'No data',
+          trend: 'neutral',
           icon: Archive,
         },
       ];
 
-  // Data tabel invoice terbaru
-  const recentInvoices = [
-    {
-      id: 'INV-2024-001',
-      vendor: 'PT Maju Jaya',
-      date: '2024-01-15',
-      amount: 'Rp 15,750,000',
-      status: 'approved',
-      uploadDate: '2 hours ago',
-    },
-    {
-      id: 'INV-2024-002',
-      vendor: 'CV Berkah Sejahtera',
-      date: '2024-01-14',
-      amount: 'Rp 8,250,000',
-      status: 'pending',
-      uploadDate: '5 hours ago',
-    },
-    {
-      id: 'INV-2024-003',
-      vendor: 'UD Sentosa Makmur',
-      date: '2024-01-14',
-      amount: 'Rp 23,500,000',
-      status: 'approved',
-      uploadDate: '1 day ago',
-    },
-    {
-      id: 'INV-2024-004',
-      vendor: 'PT Karya Abadi',
-      date: '2024-01-13',
-      amount: 'Rp 12,900,000',
-      status: 'review',
-      uploadDate: '1 day ago',
-    },
-    {
-      id: 'INV-2024-005',
-      vendor: 'CV Makmur Sentosa',
-      date: '2024-01-13',
-      amount: 'Rp 6,450,000',
-      status: 'approved',
-      uploadDate: '2 days ago',
-    },
-  ];
-
   const handleViewAllInvoices = () => {
-    console.log('View all invoices clicked');
-    // TODO: Navigate to all invoices page
+    navigate('/invoices');
   };
 
   return (
     <DashboardLayout>
       {/* Dashboard Content */}
-      <div className="p-6 space-y-6">
+      <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
         {/* Page Title */}
         <div>
-          <h2 className="text-2xl font-medium text-slate-900 mb-1">Invoice Overview</h2>
+          <h2 className="text-xl sm:text-2xl font-medium text-slate-900 mb-1">Invoice Overview</h2>
           <p className="text-sm text-slate-500">Monitor and manage your invoice archive system</p>
         </div>
 
-        {/* KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {kpiData.map((kpi, index) => (
-            <KPICard
-              key={index}
-              label={kpi.label}
-              value={kpi.value}
-              change={kpi.change}
-              trend={kpi.trend}
-              icon={kpi.icon}
-            />
-          ))}
-        </div>
+        {/* Loading State */}
+        {loading && (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="w-8 h-8 text-slate-400 animate-spin" strokeWidth={1.5} />
+          </div>
+        )}
 
-        {/* Recent Invoices Table */}
-        <InvoiceTable 
-          invoices={recentInvoices}
-          onViewAll={handleViewAllInvoices}
-        />
+        {/* KPI Cards */}
+        {!loading && (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {kpiData.map((kpi, index) => (
+                <KPICard
+                  key={index}
+                  label={kpi.label}
+                  value={kpi.value}
+                  change={kpi.change}
+                  trend={kpi.trend}
+                  icon={kpi.icon}
+                />
+              ))}
+            </div>
+
+            {/* Recent Invoices Table */}
+            {recentInvoices.length > 0 ? (
+              <InvoiceTable 
+                invoices={recentInvoices}
+                onViewAll={handleViewAllInvoices}
+              />
+            ) : (
+              <div className="bg-white rounded-lg border border-slate-200 p-12">
+                <div className="text-center">
+                  <FileText className="w-12 h-12 text-slate-300 mx-auto mb-4" strokeWidth={1.5} />
+                  <h3 className="text-base font-medium text-slate-900 mb-1">No invoices yet</h3>
+                  <p className="text-sm text-slate-500 mb-4">
+                    Start by uploading your first invoice
+                  </p>
+                  <button
+                    onClick={() => navigate('/upload')}
+                    className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-md hover:bg-slate-800 transition-colors"
+                  >
+                    Upload Invoice
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </DashboardLayout>
   );
