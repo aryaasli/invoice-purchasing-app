@@ -18,11 +18,11 @@ const Sidebar = ({ isOpen, onClose, activeMenu, onMenuChange }) => {
     }
   };
 
-  // Menu items - User Management only for Master Admin
+  // Menu items - User Management only for Master Admin, Upload only for Admin/Master Admin
   const menuItems = [
     { id: 'overview', label: 'Overview', icon: FileText },
     { id: 'invoices', label: 'All Invoices', icon: Archive },
-    { id: 'upload', label: 'Upload New', icon: Upload },
+    ...(isAdmin ? [{ id: 'upload', label: 'Upload New', icon: Upload }] : []),
     ...(isAdmin ? [{ id: 'users', label: 'User Management', icon: Users }] : []),
     { id: 'reports', label: 'Reports', icon: TrendingUp },
   ];
@@ -40,8 +40,9 @@ const Sidebar = ({ isOpen, onClose, activeMenu, onMenuChange }) => {
     } else if (menuId === 'upload') {
       navigate('/upload');
     } else if (menuId === 'reports') {
-      // navigate('/reports'); // TODO: Halaman belum dibuat
-      console.log('Reports page - coming soon');
+      navigate('/reports');
+    } else if (menuId === 'profile') {
+      navigate('/profile');
     }
     
     // Auto-close sidebar on mobile after navigation
@@ -62,9 +63,7 @@ const Sidebar = ({ isOpen, onClose, activeMenu, onMenuChange }) => {
           {/* Logo */}
           <div className="h-16 flex items-center justify-between px-6 border-b border-slate-200">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-slate-900 rounded-md flex items-center justify-center">
-                <FileText className="w-5 h-5 text-white" strokeWidth={1.5} />
-              </div>
+              <img src="/logo.png" alt="Logo" className="w-8 h-8" />
               <span className="font-medium text-slate-900 text-sm">InvoiceArchive</span>
             </div>
             <button
@@ -98,7 +97,17 @@ const Sidebar = ({ isOpen, onClose, activeMenu, onMenuChange }) => {
           </nav>
 
           {/* User Profile */}
-          <div className="p-4 border-t border-slate-200">
+          <div className="p-4 border-t border-slate-200 space-y-2">
+            {/* My Profile Button */}
+            <button
+              onClick={() => handleMenuClick('profile')}
+              className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all"
+            >
+              <User className="w-4 h-4" strokeWidth={1.5} />
+              <span>My Profile</span>
+            </button>
+
+            {/* User Info Card */}
             <div className="flex items-center gap-3 p-3 rounded-lg bg-slate-50">
               <div className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center">
                 <User className="w-5 h-5 text-slate-600" strokeWidth={1.5} />
@@ -106,7 +115,7 @@ const Sidebar = ({ isOpen, onClose, activeMenu, onMenuChange }) => {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-medium text-slate-900 truncate">
-                    {user?.email || 'Admin User'}
+                    {user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User'}
                   </p>
                   {isAdmin && (
                     <span className="px-1.5 py-0.5 bg-slate-900 text-white text-xs rounded">
@@ -115,7 +124,7 @@ const Sidebar = ({ isOpen, onClose, activeMenu, onMenuChange }) => {
                   )}
                 </div>
                 <p className="text-xs text-slate-500 truncate">
-                  {user?.user_metadata?.role || 'User'}
+                  {user?.email}
                 </p>
               </div>
               <button

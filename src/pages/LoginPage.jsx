@@ -64,8 +64,8 @@ const LoginPage = () => {
       <div className="w-full max-w-md">
         {/* Logo & Title */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-slate-900 rounded-lg mb-4">
-            <FileText className="w-8 h-8 text-white" strokeWidth={1.5} />
+          <div className="inline-flex items-center justify-center mb-4">
+            <img src="/logo.png" alt="Logo" className="w-20 h-20" />
           </div>
           <h1 className="text-2xl font-semibold text-slate-900 mb-2">
             Invoice Archive System

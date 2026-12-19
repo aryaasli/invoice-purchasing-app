@@ -12,13 +12,16 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
     "browser-image-compression": "^2.0.2",
+    "file-saver": "^2.0.5",
     "jspdf": "^4.2.1",
+    "jszip": "^3.10.2",
     "lucide-react": "^1.89.0",
     "opencv.js": "^1.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-easy-crop": "^6.2.5",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

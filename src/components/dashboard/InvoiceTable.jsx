@@ -1,7 +1,11 @@
 import React from 'react';
 import { Download, Trash2, Eye, Edit, Image as ImageIcon } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
 
 const InvoiceTable = ({ invoices, onViewAll, onDownload, onDelete, onView, onEdit, onViewPhotos }) => {
+  const { isMasterAdmin } = useAuth();
+  const isAdmin = isMasterAdmin();
+
   // Status badge styling
   const getStatusStyle = (status) => {
     const styles = {
@@ -123,7 +127,7 @@ const InvoiceTable = ({ invoices, onViewAll, onDownload, onDelete, onView, onEdi
                   <span>View</span>
                 </button>
               )}
-              {onEdit && (
+              {onEdit && isAdmin && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -147,7 +151,7 @@ const InvoiceTable = ({ invoices, onViewAll, onDownload, onDelete, onView, onEdi
                   <Download className="w-5 h-5" strokeWidth={1.5} />
                 </button>
               )}
-              {onDelete && (
+              {onDelete && isAdmin && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -284,7 +288,7 @@ const InvoiceTable = ({ invoices, onViewAll, onDownload, onDelete, onView, onEdi
                         <Eye className="w-4 h-4" strokeWidth={1.5} />
                       </button>
                     )}
-                    {onEdit && (
+                    {onEdit && isAdmin && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -308,7 +312,7 @@ const InvoiceTable = ({ invoices, onViewAll, onDownload, onDelete, onView, onEdi
                         <Download className="w-4 h-4" strokeWidth={1.5} />
                       </button>
                     )}
-                    {onDelete && (
+                    {onDelete && isAdmin && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();

@@ -8,6 +8,8 @@ import AdminDashboard from './components/AdminDashboard';
 import UserManagementPage from './pages/UserManagementPage';
 import AllInvoicesPage from './pages/AllInvoicesPage';
 import UploadInvoicePage from './pages/UploadInvoicePage';
+import ReportsPage from './pages/ReportsPage';
+import MyProfilePage from './pages/MyProfilePage';
 import TestSupabasePage from './pages/TestSupabasePage';
 
 function App() {
@@ -43,6 +45,24 @@ function App() {
             element={
               <ProtectedRoute>
                 <UploadInvoicePage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/reports"
+            element={
+              <ProtectedRoute>
+                <ReportsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <MyProfilePage />
               </ProtectedRoute>
             }
           />
