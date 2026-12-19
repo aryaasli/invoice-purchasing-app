@@ -38,6 +38,11 @@ export const generatePDFFromPhotos = async (photos, metadata) => {
       yPos += 8;
     }
     
+    if (metadata.poNumber) {
+      pdf.text(`PO Number: ${metadata.poNumber}`, margin, yPos);
+      yPos += 8;
+    }
+    
     if (metadata.vendorName) {
       pdf.text(`Vendor: ${metadata.vendorName}`, margin, yPos);
       yPos += 8;

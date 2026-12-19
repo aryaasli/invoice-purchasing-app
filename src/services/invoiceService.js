@@ -66,6 +66,7 @@ export const createInvoice = async (invoiceData, photoPaths, userId) => {
       .insert({
         user_id: userId,
         invoice_number: invoiceData.invoiceNumber,
+        po_number: invoiceData.poNumber || null, // NEW: PO Number
         vendor_name: invoiceData.vendorName,
         invoice_date: invoiceData.invoiceDate,
         total_amount: invoiceData.totalAmount ? parseFloat(invoiceData.totalAmount.replace(/,/g, '')) : null,
@@ -360,6 +361,7 @@ export const updateInvoice = async (invoiceId, updateData, userId) => {
   try {
     const updatePayload = {
       invoice_number: updateData.invoiceNumber,
+      po_number: updateData.poNumber || null, // NEW: PO Number
       vendor_name: updateData.vendorName,
       invoice_date: updateData.invoiceDate,
       total_amount: updateData.totalAmount ? parseFloat(updateData.totalAmount.replace(/,/g, '')) : null,

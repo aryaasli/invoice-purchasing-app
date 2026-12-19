@@ -151,6 +151,7 @@ const AllInvoicesPage = () => {
       // Generate and download PDF
       await generateAndDownloadPDF(photos, {
         invoiceNumber: fullInvoice.invoice_number,
+        poNumber: fullInvoice.po_number || 'N/A', // NEW: PO Number
         vendorName: fullInvoice.vendor_name,
         invoiceDate: fullInvoice.invoice_date,
         totalAmount: fullInvoice.total_amount?.toLocaleString('id-ID'),

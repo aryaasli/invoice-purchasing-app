@@ -4,14 +4,8 @@ import Sidebar from './Sidebar';
 import Header from './Header';
 
 const DashboardLayout = ({ children }) => {
-  // Start with closed sidebar on mobile, open on desktop
-  const [sidebarOpen, setSidebarOpen] = useState(() => {
-    // Check if window is defined (client-side)
-    if (typeof window !== 'undefined') {
-      return window.innerWidth >= 1024; // Open only on desktop
-    }
-    return false; // Default to closed for SSR
-  });
+  // CRITICAL: Start with false - always closed on initial render
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeMenu, setActiveMenu] = useState('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const location = useLocation();

@@ -52,10 +52,11 @@ const Sidebar = ({ isOpen, onClose, activeMenu, onMenuChange }) => {
 
   return (
     <>
-      {/* Sidebar - Responsive dengan proper hiding */}
+      {/* Sidebar - CRITICAL: Hidden by default on mobile with display:none fallback */}
       <aside
         className={`fixed left-0 top-0 h-full bg-white border-r border-slate-200 transition-transform duration-300 ease-in-out z-30 w-64
           ${isOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full lg:translate-x-0'}`}
+        style={!isOpen && window.innerWidth < 1024 ? { display: 'none' } : {}}
       >
         <div className="flex flex-col h-full">
           {/* Logo */}

@@ -1,8 +1,11 @@
 import React, { useState, useRef } from 'react';
 import DashboardLayout from '../components/layout/DashboardLayout';
+import ImageCropModal from '../components/ImageCropModal';
 import { useAuth } from '../contexts/AuthContext';
 import { uploadInvoice } from '../services/invoiceService';
 import { processImagesForUpload } from '../services/imageService';
+import { getHighResolutionCameraConstraints } from '../services/documentScanService';
+import { autoDetectAndCrop } from '../services/documentDetectionService';
 import { 
   Camera, 
   Upload, 
@@ -16,7 +19,9 @@ import {
   AlertCircle,
   Trash2,
   Image as ImageIcon,
-  Loader2
+  Loader2,
+  Crop,
+  Zap
 } from 'lucide-react';
 
 const UploadInvoicePage = () => {
@@ -25,8 +30,11 @@ const UploadInvoicePage = () => {
   const [currentPhoto, setCurrentPhoto] = useState(null);
   const [showCamera, setShowCamera] = useState(false);
   const [cameraStream, setCameraStream] = useState(null);
+  const [showCropModal, setShowCropModal] = useState(false);
+  const [imageToCrop, setImageToCrop] = useState(null);
   const [formData, setFormData] = useState({
     invoiceNumber: '',
+    poNumber: '', // NEW: PO Number field
     vendorName: '',
     invoiceDate: '',
     totalAmount: '',
@@ -47,13 +55,10 @@ const UploadInvoicePage = () => {
   // Start camera
   const startCamera = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'environment', // Rear camera on mobile
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-        },
-      });
+      // Use high resolution camera constraints
+      const constraints = getHighResolutionCameraConstraints();
+      
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
       
       setCameraStream(stream);
       setShowCamera(true);
@@ -98,7 +103,9 @@ const UploadInvoicePage = () => {
         const file = new File([blob], `invoice-${Date.now()}.jpg`, {
           type: 'image/jpeg',
         });
-        addPhoto(file);
+        
+        // Open crop modal instead of directly adding photo
+        openCropModal(file);
         stopCamera();
       }, 'image/jpeg', 0.9);
     }
@@ -109,14 +116,107 @@ const UploadInvoicePage = () => {
     const files = Array.from(e.target.files);
     files.forEach((file) => {
       if (file.type.startsWith('image/')) {
-        addPhoto(file);
+        openCropModal(file);
       }
     });
     e.target.value = ''; // Reset input
   };
 
+  // Open crop modal
+  const openCropModal = (file) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setImageToCrop({
+        file: file,
+        preview: e.target.result,
+        name: file.name,
+      });
+      setShowCropModal(true);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Handle crop complete
+  const handleCropComplete = (croppedFile) => {
+    // Validate cropped file
+    if (!croppedFile || croppedFile.size === 0) {
+      console.error('Invalid cropped file:', croppedFile);
+      setNotification({
+        show: true,
+        type: 'error',
+        message: 'Failed to process image. Please try again.',
+      });
+      setShowCropModal(false);
+      setImageToCrop(null);
+      return;
+    }
+
+    console.log('Cropped file received:', {
+      name: croppedFile.name,
+      size: croppedFile.size,
+      type: croppedFile.type,
+    });
+
+    if (imageToCrop.editingId) {
+      // Replace existing photo
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        setPhotos((prev) =>
+          prev.map((photo) => {
+            if (photo.id === imageToCrop.editingId) {
+              return {
+                ...photo,
+                file: croppedFile,
+                preview: e.target.result,
+                name: croppedFile.name,
+                size: croppedFile.size,
+              };
+            }
+            return photo;
+          })
+        );
+        
+        // Update current photo if it's being edited
+        if (currentPhoto?.id === imageToCrop.editingId) {
+          setCurrentPhoto({
+            id: imageToCrop.editingId,
+            file: croppedFile,
+            preview: e.target.result,
+            name: croppedFile.name,
+            size: croppedFile.size,
+          });
+        }
+      };
+      reader.onerror = (error) => {
+        console.error('FileReader error:', error);
+        setNotification({
+          show: true,
+          type: 'error',
+          message: 'Failed to read cropped image.',
+        });
+      };
+      reader.readAsDataURL(croppedFile);
+    } else {
+      // Add new photo
+      addPhoto(croppedFile);
+    }
+    
+    setShowCropModal(false);
+    setImageToCrop(null);
+  };
+
   // Add photo to list
   const addPhoto = (file) => {
+    if (!file || file.size === 0) {
+      console.error('Invalid file in addPhoto:', file);
+      setNotification({
+        show: true,
+        type: 'error',
+        message: 'Invalid image file. Please try again.',
+      });
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (e) => {
       const newPhoto = {
@@ -128,6 +228,15 @@ const UploadInvoicePage = () => {
       };
       setPhotos((prev) => [...prev, newPhoto]);
       setCurrentPhoto(newPhoto);
+      console.log('Photo added successfully:', newPhoto.name, newPhoto.size);
+    };
+    reader.onerror = (error) => {
+      console.error('FileReader error in addPhoto:', error);
+      setNotification({
+        show: true,
+        type: 'error',
+        message: 'Failed to read image file.',
+      });
     };
     reader.readAsDataURL(file);
   };
@@ -138,6 +247,17 @@ const UploadInvoicePage = () => {
     if (currentPhoto?.id === id) {
       setCurrentPhoto(null);
     }
+  };
+
+  // Edit/Crop existing photo
+  const editPhoto = (photo) => {
+    setImageToCrop({
+      file: photo.file,
+      preview: photo.preview,
+      name: photo.name,
+      editingId: photo.id, // Track which photo is being edited
+    });
+    setShowCropModal(true);
   };
 
   // Handle form change
@@ -206,6 +326,7 @@ const UploadInvoicePage = () => {
           setCurrentPhoto(null);
           setFormData({
             invoiceNumber: '',
+            poNumber: '',
             vendorName: '',
             invoiceDate: '',
             totalAmount: '',
@@ -383,15 +504,28 @@ const UploadInvoicePage = () => {
                         alt="Thumbnail"
                         className="w-full h-full object-cover"
                       />
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removePhoto(photo.id);
-                        }}
-                        className="absolute top-1 right-1 p-1 bg-rose-600 text-white rounded-md opacity-0 group-hover:opacity-100 transition-opacity"
-                      >
-                        <Trash2 className="w-3 h-3" strokeWidth={2} />
-                      </button>
+                      <div className="absolute top-1 right-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            editPhoto(photo);
+                          }}
+                          className="p-1 bg-slate-900 text-white rounded-md hover:bg-slate-800"
+                          title="Crop/Edit"
+                        >
+                          <Crop className="w-3 h-3" strokeWidth={2} />
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removePhoto(photo.id);
+                          }}
+                          className="p-1 bg-rose-600 text-white rounded-md hover:bg-rose-700"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3 h-3" strokeWidth={2} />
+                        </button>
+                      </div>
                       {currentPhoto?.id === photo.id && (
                         <div className="absolute inset-0 border-2 border-slate-900 pointer-events-none" />
                       )}
@@ -427,6 +561,27 @@ const UploadInvoicePage = () => {
                     className="block w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent"
                     placeholder="INV-2024-001"
                     required
+                  />
+                </div>
+              </div>
+
+              {/* PO Number - NEW FIELD */}
+              <div>
+                <label htmlFor="poNumber" className="block text-sm font-medium text-slate-700 mb-2">
+                  Nomor PO
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <FileText className="w-4 h-4 text-slate-400" strokeWidth={1.5} />
+                  </div>
+                  <input
+                    type="text"
+                    id="poNumber"
+                    name="poNumber"
+                    value={formData.poNumber}
+                    onChange={handleFormChange}
+                    className="block w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent"
+                    placeholder="PO-2024-001"
                   />
                 </div>
               </div>
@@ -543,6 +698,18 @@ const UploadInvoicePage = () => {
           </div>
         </div>
       </div>
+
+      {/* Image Crop Modal */}
+      {showCropModal && imageToCrop && (
+        <ImageCropModal
+          image={imageToCrop}
+          onClose={() => {
+            setShowCropModal(false);
+            setImageToCrop(null);
+          }}
+          onCropComplete={handleCropComplete}
+        />
+      )}
     </DashboardLayout>
   );
 };

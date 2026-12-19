@@ -22,6 +22,7 @@ const EditInvoiceModal = ({ invoice, onClose, onSuccess }) => {
   const { user } = useAuth();
   const [formData, setFormData] = useState({
     invoiceNumber: invoice.invoice_number,
+    poNumber: invoice.po_number || '', // NEW: PO Number
     vendorName: invoice.vendor_name,
     invoiceDate: invoice.invoice_date,
     totalAmount: invoice.total_amount?.toLocaleString('id-ID') || '',
@@ -259,6 +260,27 @@ const EditInvoiceModal = ({ invoice, onClose, onSuccess }) => {
                     className="block w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent"
                     placeholder="INV-2024-001"
                     required
+                  />
+                </div>
+              </div>
+
+              {/* PO Number - NEW FIELD */}
+              <div>
+                <label htmlFor="poNumber" className="block text-sm font-medium text-slate-700 mb-2">
+                  Nomor PO
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <FileText className="w-4 h-4 text-slate-400" strokeWidth={1.5} />
+                  </div>
+                  <input
+                    type="text"
+                    id="poNumber"
+                    name="poNumber"
+                    value={formData.poNumber}
+                    onChange={handleFormChange}
+                    className="block w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent"
+                    placeholder="PO-2024-001"
                   />
                 </div>
               </div>
